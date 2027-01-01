@@ -725,15 +725,42 @@ def test_mano_obra_bandejas_un_solo_criterio():
 
 # -------------------- SOP-LOGIC-07b B5 (item 4): fechas en la tabla de ejecución/planificación --------------------
 def test_reparto_sin_tramo_deriva_fecha_semana_en_curso():
-    # Semana en curso (sin tramo): F. Clavado/Siembra se DERIVAN de semana + día; frío/banco no aplican.
+    # Semana en curso (sin tramo): F. Clavado = semana + día del plano; F. Siembra se ELIGE con banco 18–25
+    # (cerca de 21) en su semana, y se llenan Dias_Banco/Dias_Frio reales (no None).
     lote = _lote_demo_b5()
     lote["Dia_Clavado"] = "Martes"
     con, sin = hz.expandir_lotes_con_tramos([lote], {})
     assert not con and len(sin) == 1
     r = sin[0]
     assert r["Fecha_Clavado"] and r["Fecha_Siembra"]
-    assert r["Dias_Frio"] is None and r["Dias_Banco"] is None
     assert date.fromisoformat(r["Fecha_Clavado"]).weekday() == 1   # martes
+    assert r["Dias_Banco"] is not None and 18 <= r["Dias_Banco"] <= 25
+    assert r["Dias_Frio"] is not None
+    assert "fuera" not in r["Motivo_Fecha"]
+
+
+def test_mejor_dia_siembra_banco_en_rango_y_aviso():
+    # Fechas fijas (criterio de Auditoría): conservando la semana de siembra, elegir el día con banco 18–25.
+    from app.services.enraizamiento.horizonte_banco import _mejor_dia_siembra
+    # clavado 2026-12-28 / siembra S202702 -> 15 o 16 de enero, en rango.
+    d1, b1, m1 = _mejor_dia_siembra(date(2026, 12, 28), "S202702", 5200, {})
+    assert d1.isoformat() in ("2027-01-15", "2027-01-16") and 18 <= b1 <= 25 and "fuera" not in m1
+    # clavado 2026-12-29 / siembra S202704 -> mínimo 27 días, con aviso, el día más cercano (25-ene).
+    d2, b2, m2 = _mejor_dia_siembra(date(2026, 12, 29), "S202704", 5200, {})
+    assert d2.isoformat() == "2027-01-25" and b2 == 27 and "fuera" in m2
+    # clavado 2026-12-31 / siembra S202704 -> 25 días, en rango.
+    d3, b3, m3 = _mejor_dia_siembra(date(2026, 12, 31), "S202704", 5200, {})
+    assert d3.isoformat() == "2027-01-25" and b3 == 25 and "fuera" not in m3
+
+
+def test_mejor_dia_siembra_respeta_tope_diario():
+    # Si el día más cercano a 21 ya está saturado, se elige otro día EN RANGO por debajo del tope.
+    from app.services.enraizamiento.horizonte_banco import _mejor_dia_siembra
+    # clavado 2027-01-05 (mar) / siembra S202704: Mon..Sat dan banco 20..25; el más cercano a 21 es el martes
+    # 26 (21 d). Si ese día ya tiene el tope lleno, debe irse a otro día en rango bajo el tope.
+    carga = {"2027-01-26": 115_000}
+    d, b, m = _mejor_dia_siembra(date(2027, 1, 5), "S202704", 5200, carga)
+    assert d.isoformat() != "2027-01-26" and 18 <= b <= 25 and "fuera" not in m
 
 
 def test_reparto_sin_fecha_viable_queda_en_blanco():

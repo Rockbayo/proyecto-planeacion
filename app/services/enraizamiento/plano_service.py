@@ -1961,6 +1961,16 @@ def generar_plano_enraizamiento_semanal(
             df_plano_detallado['Observaciones'] = df_plano_detallado['Observaciones'].fillna("").astype(str)
         else:
             df_plano_detallado['Observaciones'] = ""
+        # Frío/Banco: conservar None como None (no NaN). Al mezclar int y None, pandas crea columna float con
+        # NaN y el serializador (_clean_val) lo volvería 0; así la pantalla mostraría "frío 0 / banco 0" en
+        # filas que NO aplican (0 esquejes, semana en curso, sin fecha viable). Con dtype object el None
+        # llega como null y la pantalla muestra "—".
+        for _col in ('Dias_Frio', 'Dias_Banco'):
+            if _col in df_plano_detallado.columns:
+                _vals = [(None if (v is None or (isinstance(v, float) and pd.isna(v))) else int(v))
+                         for v in df_plano_detallado[_col]]
+                # dtype=object es obligatorio: asignar una lista con None reinferiría float64 (None -> NaN).
+                df_plano_detallado[_col] = pd.Series(_vals, index=df_plano_detallado.index, dtype=object)
 
     return {
         "semana_enraizamiento": semana_enraizamiento,

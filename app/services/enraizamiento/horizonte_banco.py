@@ -863,6 +863,36 @@ COLS_PLAN_NO_REPARTIR = ("Esquejes_Pedido", "Esquejes_Meta_Plan", "Esquejes_Plan
                          "Tallos_Plan_Meta", "Camas_Meta_Plan", "Diferencia_Esquejes_Plan")
 
 
+def _mejor_dia_siembra(clavado: date, sem_siembra: str, esq: int, siembra_carga: dict,
+                       tope: int = nb.TOPE_MOVIMIENTO_DIARIO_DEF, festivos=None):
+    """Para un clavado FIJO, elige el día de siembra (Lun–Sáb) de la semana pedida que deja el banco en
+    18–25 días lo más cerca de 21, sin pasar el tope diario de siembra (sumando lo ya colocado ese día por
+    otras semanas). Si ningún día de esa semana cae en 18–25, elige el más cercano al rango y lo avisa.
+    Devuelve (fecha_siembra, dias_banco, motivo). La regla del banco manda sobre el tope (blando)."""
+    try:
+        lun = fb.lunes_de_semana(sem_siembra)
+    except Exception:
+        return None, None, ""
+    cands = [lun + timedelta(days=k) for k in range(6) if fb._es_operativo(lun + timedelta(days=k), festivos)]
+    if not cands:
+        return None, None, ""
+
+    def _dist_rango(b: int) -> int:
+        return max(fb.BANCO_MIN_DIAS - b, b - fb.BANCO_MAX_DIAS, 0)
+
+    opciones = []
+    for d in cands:
+        b = (d - clavado).days
+        sobre_tope = 0 if (siembra_carga.get(d.isoformat(), 0) + max(0, esq)) <= tope else 1
+        # Orden: 1) dentro del rango 18–25, 2) no pasar el tope, 3) más cerca de 21, 4) día más temprano.
+        opciones.append((_dist_rango(b), sobre_tope, abs(b - fb.BANCO_OBJETIVO_DIAS), b, d))
+    opciones.sort()
+    dist0, _st, _cerca, banco, dia = opciones[0]
+    motivo = (f"banco {banco} d" if dist0 == 0
+              else f"banco {banco} d, fuera de {fb.BANCO_MIN_DIAS}–{fb.BANCO_MAX_DIAS}")
+    return dia, banco, motivo
+
+
 def expandir_lotes_con_tramos(lotes_raw: list, tramos: dict, claves_sin_fecha: Optional[set] = None,
                               asignacion_bloques: Optional[dict] = None,
                               orden_bloques: Optional[list] = None) -> tuple:
@@ -894,38 +924,15 @@ def expandir_lotes_con_tramos(lotes_raw: list, tramos: dict, claves_sin_fecha: O
         grupos.setdefault(_clave(lote), []).append(lote)
 
     con, sin = [], []
-    for clave, lotes_grupo in grupos.items():
-        tr = tramos.get(clave)
-        if not tr:
-            sin_fecha_viable = clave in claves_sin_fecha
-            motivo = ("sin fecha viable (no hay frío 4-14 / banco 18-25)"
-                      if sin_fecha_viable else "día del plano (semana en curso o fuera del horizonte)")
-            for lote in lotes_grupo:
-                fila = dict(lote)
-                # Semana en curso / fuera del horizonte: el clavado y la siembra se derivan de la semana +
-                # el día del plano, para que la tabla no quede en "—". "Sin fecha viable" sí queda en blanco
-                # (no hay fecha que proponer). La cantidad de esquejes no cambia.
-                f_clav = f_siem = ""
-                if not sin_fecha_viable:
-                    dia_row = str(lote.get("Dia_Clavado") or lote.get("Dia_Programado")
-                                  or lote.get("Dia_Tentativo") or "Lunes")
-                    try:
-                        f_clav = ob.fecha_desde_semana_dia(f"S{clave[0]}", dia_row).isoformat()
-                        f_siem = ob.fecha_desde_semana_dia(f"S{clave[1]}", dia_row).isoformat()
-                    except Exception:
-                        f_clav = f_siem = ""
-                fila["Fecha_Clavado"] = f_clav
-                fila["Fecha_Siembra"] = f_siem
-                # Frío/Banco no aplican al clavado directo de la semana; y una partida de 0 esquejes nunca
-                # muestra 0, sino "—".
-                fila["Dias_Frio"] = None
-                fila["Dias_Banco"] = None
-                fila.setdefault("Es_Tramo_Partido", False)
-                fila["Motivo_Fecha"] = motivo
-                _aplicar_bloque_cola(fila, clave, asignacion_bloques, orden_bloques)
-                sin.append(fila)
-            continue
+    # Carga de siembra por día (esquejes), para respetar el tope diario al derivar la siembra de la semana
+    # en curso. Se llena primero con los tramos del horizonte y luego la consultan los grupos sin tramo.
+    siembra_carga: dict = {}
+    grupos_con = [(k, g) for k, g in grupos.items() if tramos.get(k)]
+    grupos_sin = [(k, g) for k, g in grupos.items() if not tramos.get(k)]
 
+    # 1) Grupos CON tramo (horizonte): el nivelado ya fijó clavado/siembra; aquí se reparten y cargan el tope.
+    for clave, lotes_grupo in grupos_con:
+        tr = tramos.get(clave)
         sem_enraiz = f"S{clave[0]}"
         try:
             jueves = fb.jueves_llegada_normal(sem_enraiz)
@@ -998,7 +1005,51 @@ def expandir_lotes_con_tramos(lotes_raw: list, tramos: dict, claves_sin_fecha: O
                 fila["Motivo_Fecha"] = (f"frío {d_frio} d, banco {d_banco} d"
                                         + (f" (tramo {idx + 1}/{n})" if n > 1 else ""))
                 _aplicar_bloque_cola(fila, clave, asignacion_bloques, orden_bloques)
+                if esq_row > 0:
+                    siembra_carga[s.isoformat()] = siembra_carga.get(s.isoformat(), 0) + esq_row
                 con.append(fila)
+
+    # 2) Grupos SIN tramo (semana en curso / fuera del horizonte): el clavado es el del plano (semana + día);
+    #    la siembra se elige en su semana con banco 18–25 cerca de 21, respetando el tope ya cargado por los
+    #    tramos. "Sin fecha viable" queda en blanco; una partida de 0 esquejes no muestra frío 0 / banco 0.
+    for clave, lotes_grupo in grupos_sin:
+        sin_fecha_viable = clave in claves_sin_fecha
+        try:
+            jueves = fb.jueves_llegada_normal(f"S{clave[0]}")
+        except Exception:
+            jueves = None
+        for lote in lotes_grupo:
+            fila = dict(lote)
+            esq = int(lote.get("Esquejes", 0) or 0)
+            f_clav = ""
+            d_frio = d_banco = None
+            motivo = "sin fecha viable (no hay frío 4-14 / banco 18-25)" if sin_fecha_viable \
+                else "día del plano (semana en curso o fuera del horizonte)"
+            fila["Fecha_Siembra"] = ""
+            if not sin_fecha_viable:
+                dia_row = str(lote.get("Dia_Clavado") or lote.get("Dia_Programado")
+                              or lote.get("Dia_Tentativo") or "Lunes")
+                try:
+                    clav = ob.fecha_desde_semana_dia(f"S{clave[0]}", dia_row)
+                    f_clav = clav.isoformat()
+                    d_sie, banco, motivo_s = _mejor_dia_siembra(clav, f"S{clave[1]}", esq, siembra_carga)
+                    if d_sie is not None:
+                        fila["Fecha_Siembra"] = d_sie.isoformat()
+                        motivo = motivo_s
+                        if esq > 0:
+                            d_banco = banco
+                            d_frio = fb.dias_frio(jueves, clav) if jueves is not None else None
+                            siembra_carga[d_sie.isoformat()] = siembra_carga.get(d_sie.isoformat(), 0) + esq
+                except Exception:
+                    f_clav = ""
+                    fila["Fecha_Siembra"] = ""
+            fila["Fecha_Clavado"] = f_clav
+            fila["Dias_Frio"] = d_frio
+            fila["Dias_Banco"] = d_banco
+            fila.setdefault("Es_Tramo_Partido", False)
+            fila["Motivo_Fecha"] = motivo
+            _aplicar_bloque_cola(fila, clave, asignacion_bloques, orden_bloques)
+            sin.append(fila)
     return con, sin
 
 
